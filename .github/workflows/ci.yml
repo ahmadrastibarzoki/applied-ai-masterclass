@@ -1,0 +1,44 @@
+name: Public showcase CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests
+        run: python -m unittest discover -s . -p "test_*.py" -v
+      - name: Verify executable offline demo
+        run: |
+          python examples.py > /tmp/ai-showcase.json
+          python - <<'PY'
+          import json
+          with open("/tmp/ai-showcase.json") as f:
+              out = json.load(f)
+          assert out["task"]["status"] == "DRAFT"
+          assert out["evidence"]["fact_checked"] is False
+          assert out["routing"]["route"] == "HUMAN_REVIEW"
+          assert out["routing"]["send_authorized"] is False
+          assert out["routing"]["write_enabled"] is False
+          assert out["inventory"][0]["product"]["quantity"] == 0
+          assert out["inventory"][1]["status"] == "NOT_FOUND"
+          PY
+      - name: Check expected public files
+        run: |
+          test -f assets/course-path.svg
+          test -f docs/README.fa.md
+          test -f docs/learning-path.md
+          test -z "$(git ls-files | grep -Ei '\.(mp4|mov|pptx|docx|zip|pem|key)$' || true)"
